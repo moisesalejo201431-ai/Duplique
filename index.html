@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CPM1 Bulk Clone Web — Vercel</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #0e1621; color: #f5f7fa; padding: 20px; }
+    .card { max-width: 760px; margin: 0 auto; background: #17212b; border: 1px solid #263445; border-radius: 14px; padding: 20px; }
+    h1 { margin: 0 0 8px; font-size: 20px; }
+    .sub { color: #9fb0c3; font-size: 13px; margin-bottom: 18px; }
+    label { display: block; font-size: 13px; margin-bottom: 6px; color: #c7d5e5; }
+    input { width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid #2b3c50; background: #0e1621; color: #fff; margin-bottom: 14px; }
+    button { background: #2aabee; color: #fff; border: 0; padding: 11px 16px; border-radius: 10px; font-weight: 600; cursor: pointer; }
+    .stage-box { margin-top: 16px; background: #101923; border: 1px solid #263445; border-radius: 12px; padding: 14px; display: none; }
+    .stage-title { font-weight: 700; font-size: 15px; color: #5cc8ff; margin-bottom: 6px; }
+    .summary-box { margin-top: 14px; background: #0d151e; border: 1px solid #263445; border-radius: 12px; padding: 14px; display: none; }
+    .stat { margin: 5px 0; font-size: 14px; }
+    pre { background: #090e14; padding: 12px; border-radius: 10px; max-height: 280px; overflow: auto; font-size: 12px; }
+    .error { color: #ff6b6b; margin-top: 10px; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>CPM1 Bulk Clone Web</h1>
+    <div class="sub">Formato de archivo: Número|correo|contraseña|complete o faile</div>
+
+    <label for="email">Correo de la cuenta origen</label>
+    <input id="email" type="email" placeholder="correo@ejemplo.com" required />
+
+    <label for="password">Contraseña de la cuenta origen</label>
+    <input id="password" type="password" placeholder="Contraseña" required />
+
+    <label for="count">Cuentas para duplicar</label>
+    <input id="count" type="number" min="1" placeholder="Ej. 5" required />
+
+    <button id="btnGenerate" onclick="runBulkClone()">Iniciar duplicación</button>
+    <div id="errBox" class="error"></div>
+
+    <div id="stageBox" class="stage-box">
+      <div id="stageTitle" class="stage-title"></div>
+      <div id="stageDetail" style="font-size: 13px; color: #c7d5e5;"></div>
+    </div>
+
+    <div id="summaryBox" class="summary-box">
+      <div class="stat"><strong>Cuentas generadas:</strong> <span id="stGen">0</span></div>
+      <div class="stat"><strong>Cuentas fallidas:</strong> <span id="stFail">0</span></div>
+      <div class="stat"><strong>Cuentas funcionales:</strong> <span id="stFunc">0</span></div>
+      <div class="stat"><strong>Archivo:</strong> <span id="stFile">-</span></div>
+      <div style="margin-top: 12px;">
+        <button id="btnDownload" onclick="downloadFile()">Descargar archivo (.txt)</button>
+      </div>
+      <pre id="previewBox"></pre>
+    </div>
+  </div>
+
+  <script>
+    let lastContent = "";
+    let lastFilename = "cpm1_bulkclone.txt";
+
+    function sleep(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    async function runBulkClone() {
+      const email = document.getElementById("email").value.trim();
+      const password = document.getElementById("password").value.trim();
+      const count = parseInt(document.getElementById("count").value, 10);
+      const errBox = document.getElementById("errBox");
+      const stageBox = document.getElementById("stageBox");
+      const stageTitle = document.getElementById("stageTitle");
+      const stageDetail = document.getElementById("stageDetail");
+      const summaryBox = document.getElementById("summaryBox");
+
+      errBox.textContent = "";
+      summaryBox.style.display = "none";
+
+      if (!email || !email.includes("@")) {
+        errBox.textContent = "La cuenta no funciona: ingresa un correo válido.";
+        return;
+      }
+      if (!password || password.length < 6) {
+        errBox.textContent = "La cuenta no funciona: contraseña inválida.";
+        return;
+      }
+      if (!count || count < 1) {
+        errBox.textContent = "Ingresa un número válido de cuentas para duplicar.";
+        return;
+      }
+
+      stageBox.style.display = "block";
+      const steps = Math.min(count, 5);
+      for (let s = 1; s <= steps; s++) {
+        const dupNow = Math.max(1, Math.round((count * s) / steps));
+        stageTitle.textContent = `Duplicando cuentas: ${dupNow}|${count}`;
+        stageDetail.textContent = "Preparando cuentas...";
+        await sleep(180);
+      }
+      stageTitle.textContent = `Duplicando cuentas: ${count}|${count}`;
+      await sleep(150);
+
+      stageTitle.textContent = "comprobando";
+      stageDetail.textContent = `Comprobando ${count} cuenta(s)...`;
+
+      try {
+        const res = await fetch("/api/bulkclone", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password, count })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          stageBox.style.display = "none";
+          errBox.textContent = data.error || "La cuenta no funciona.";
+          return;
+        }
+
+        stageTitle.textContent = "comprobación finalizada";
+        stageDetail.textContent = "Resultados listos para descargar.";
+
+        document.getElementById("stGen").textContent = data.cuentas_generadas;
+        document.getElementById("stFail").textContent = data.cuentas_fallidas;
+        document.getElementById("stFunc").textContent = data.cuentas_funcionales;
+        document.getElementById("stFile").textContent = data.filename;
+        lastContent = data.file_content || "";
+        lastFilename = data.filename || "cpm1_bulkclone.txt";
+        document.getElementById("previewBox").textContent = lastContent;
+        summaryBox.style.display = "block";
+      } catch (err) {
+        stageBox.style.display = "none";
+        errBox.textContent = "Error de red al conectar con el servidor web.";
+      }
+    }
+
+    function downloadFile() {
+      const blob = new Blob([lastContent], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = lastFilename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+  </script>
+</body>
+</html>
